@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fractal AI — Skin Cancer Risk Predictor</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #172554 0%, var(--bg) 45%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.55;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 60px;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+    header h1 {
+      margin: 0 0 8px;
+      font-size: 1.85rem;
+      background: linear-gradient(90deg, #38bdf8, #818cf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .disclaimer {
+      background: rgba(234, 179, 8, 0.12);
+      border: 1px solid rgba(234, 179, 8, 0.4);
+      color: #fde047;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 0.86rem;
+      margin-bottom: 22px;
+      text-align: center;
+    }
+    .top-grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 20px;
+      align-items: stretch;
+      margin-bottom: 22px;
+    }
+    @media (max-width: 860px) {
+      .top-grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      backdrop-filter: blur(8px);
+    }
+    .dropzone {
+      border: 2px dashed #475569;
+      border-radius: 12px;
+      padding: 26px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      margin-bottom: 14px;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .dropzone input { display: none; }
+    .dropzone strong { display: block; font-size: 1rem; margin-bottom: 4px; }
+    .dropzone span { font-size: 0.84rem; color: var(--muted); }
+    .preview-box {
+      display: none;
+      margin-bottom: 14px;
+      text-align: center;
+    }
+    .preview-box img {
+      max-width: 100%;
+      max-height: 210px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .btn {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(90deg, #0ea5e9, #6366f1);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.98rem;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .status {
+      margin-top: 10px;
+      font-size: 0.86rem;
+      color: var(--muted);
+      text-align: center;
+      min-height: 22px;
+    }
+
+    /* Result panel */
+    .result-placeholder {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      text-align: center;
+      padding: 30px;
+    }
+    .gauge-wrap {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      flex-wrap: wrap;
+    }
+    .ring-box {
+      position: relative;
+      width: 170px;
+      height: 170px;
+      flex-shrink: 0;
+    }
+    .ring-box svg {
+      transform: rotate(-90deg);
+      width: 170px;
+      height: 170px;
+    }
+    .ring-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .ring-pct {
+      font-size: 2rem;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+    .ring-sub {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .risk-info { flex: 1; min-width: 220px; }
+    .risk-badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.9rem;
+      margin-bottom: 10px;
+    }
+    .prob-bars {
+      margin-top: 12px;
+      display: grid;
+      gap: 8px;
+    }
+    .bar-row { font-size: 0.86rem; }
+    .bar-head { display: flex; justify-content: space-between; margin-bottom: 3px; }
+    .bar-track {
+      height: 8px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.5s ease; }
+    .warnings {
+      margin-top: 14px;
+      padding: 10px 12px;
+      background: rgba(249, 115, 22, 0.14);
+      border: 1px solid rgba(249, 115, 22, 0.4);
+      border-radius: 8px;
+      font-size: 0.84rem;
+      color: #fdba74;
+    }
+
+    /* Factors & Pipeline */
+    .section-title {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+      color: var(--accent);
+    }
+    .factors-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .factor-item {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.86rem;
+    }
+    .factor-tag {
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      white-space: nowrap;
+    }
+    .tag-pos { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+    .tag-neg { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+
+    .compare-img {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    details {
+      margin-top: 12px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+    }
+    details summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 0.85rem;
+    }
+    th, td {
+      padding: 7px 10px;
+      border-bottom: 1px solid #1e293b;
+      text-align: left;
+    }
+    th { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Fractal Geometry &amp; AI Skin Cancer Predictor</h1>
+      <p>วิเคราะห์โอกาสความเสี่ยงมะเร็งผิวหนัง (Melanoma) ด้วยโมเดล Logistic Regression 25 ตัวแปรคณิตศาสตร์ (10-Fold CV AUC = 0.8980)</p>
+    </header>
+
+    <div class="disclaimer">
+      ⚠️ เว็บไซต์นี้พัฒนาเพื่อการศึกษาวิจัยและคัดกรองเบื้องต้นเท่านั้น <strong>ไม่สามารถใช้แทนการวินิจฉัยจากแพทย์ผิวหนังได้</strong>
+    </div>
+
+    <div class="top-grid">
+      <section class="card">
+        <div id="dropzone" class="dropzone">
+          <input id="fileInput" type="file" accept="image/*" />
+          <strong>คลิกหรือลากภาพไฝมาวางที่นี่</strong>
+          <span id="fileName">รองรับไฟล์ .jpg, .png (แนะนำภาพถ่ายใกล้และชัดเจน)</span>
+        </div>
+
+        <div id="previewBox" class="preview-box">
+          <img id="previewImg" alt="Preview" />
+        </div>
+
+        <button id="predictBtn" class="btn" disabled>วิเคราะห์โอกาสเป็นไฝมะเร็ง</button>
+        <div id="status" class="status"></div>
+      </section>
+
+      <section class="card">
+        <div id="placeholder" class="result-placeholder">
+          <div style="font-size: 2.4rem; margin-bottom: 8px;">🔬</div>
+          <strong>รอรับภาพรอยโรคผิวหนัง</strong>
+          <span style="font-size: 0.88rem; margin-top: 4px;">อัปโหลดภาพทางด้านซ้ายเพื่อประมวลผลแปลงภาพ สกัด 25 ตัวแปร และคำนวณความน่าจะเป็น (%)</span>
+        </div>
+
+        <div id="resultPanel" style="display: none;">
+          <div class="gauge-wrap">
+            <div class="ring-box">
+              <svg viewBox="0 0 160 160">
+                <circle cx="80" cy="80" r="68" fill="none" stroke="#0f172a" stroke-width="14"></circle>
+                <circle id="ringProgress" cx="80" cy="80" r="68" fill="none" stroke="#22c55e" stroke-width="14"
+                  stroke-linecap="round" stroke-dasharray="427.26" stroke-dashoffset="427.26"></circle>
+              </svg>
+              <div class="ring-center">
+                <div id="cancerPct" class="ring-pct">0%</div>
+                <div class="ring-sub">โอกาสเป็นมะเร็ง</div>
+              </div>
+            </div>
+
+            <div class="risk-info">
+              <div id="riskBadge" class="risk-badge"></div>
+              <div style="font-size: 0.9rem; color: var(--muted);">
+                พื้นที่รอยโรคที่ตรวจจับได้: <strong id="areaPct" style="color: var(--text);">0%</strong> ของภาพ
+              </div>
+
+              <div class="prob-bars">
+                <div class="bar-row">
+                  <div class="bar-head"><span>โอกาสเป็นไฝมะเร็ง (Melanoma)</span><strong id="barCancerTxt">0%</strong></div>
+                  <div class="bar-track"><div id="barCancer" class="bar-fill" style="width:0%; background:#ef4444;"></div></div>
+                </div>
+                <div class="bar-row">
+                  <div class="bar-head"><span>โอกาสเป็นไฝปกติ (Benign Nevus)</span><strong id="barNormalTxt">0%</strong></div>
+                  <div class="bar-track"><div id="barNormal" class="bar-fill" style="width:0%; background:#22c55e;"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="warningsBox" class="warnings" style="display: none;"></div>
+        </div>
+      </section>
+    </div>
+
+    <section id="detailsCard" class="card" style="display: none;">
+      <h2 class="section-title">ขั้นตอนการแปลงภาพ (Image Processing Pipeline)</h2>
+      <img id="compareImg" class="compare-img" alt="5-stage comparison" />
+
+      <h2 class="section-title">ปัจจัยหลักที่มีผลต่อการทำนายภาพนี้ (Top 6 Factors)</h2>
+      <div id="factorsList" class="factors-list"></div>
+
+      <details>
+        <summary>ดูค่าตัวแปรคณิตศาสตร์ทั้งหมด 25 ตัวแปร</summary>
+        <table>
+          <thead>
+            <tr>
+              <th>ตัวแปร</th>
+              <th>ความหมาย</th>
+              <th>ค่าที่วัดได้</th>
+              <th>น้ำหนักผลต่อการทำนาย (β·z)</th>
+            </tr>
+          </thead>
+          <tbody id="allFeaturesBody"></tbody>
+        </table>
+      </details>
+    </section>
+  </div>
+
+  <script>
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const fileNameEl = document.getElementById("fileName");
+    const previewBox = document.getElementById("previewBox");
+    const previewImg = document.getElementById("previewImg");
+    const predictBtn = document.getElementById("predictBtn");
+    const statusEl = document.getElementById("status");
+
+    let selectedFile = null;
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length > 0) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files.length > 0) handleFile(fileInput.files[0]);
+    });
+
+    function handleFile(file) {
+      selectedFile = file;
+      fileNameEl.textContent = file.name;
+      previewImg.src = URL.createObjectURL(file);
+      previewBox.style.display = "block";
+      predictBtn.disabled = false;
+      statusEl.textContent = "พร้อมวิเคราะห์ — กดปุ่มด้านบนได้เลย";
+    }
+
+    predictBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      predictBtn.disabled = true;
+      statusEl.textContent = "กำลังแปลงภาพ สกัด 25 ตัวแปร และคำนวณความเสี่ยง...";
+
+      const form = new FormData();
+      form.append("file", selectedFile);
+
+      try {
+        const res = await fetch("/api/predict", { method: "POST", body: form });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || "เกิดข้อผิดพลาดในการประมวลผล");
+        }
+        const data = await res.json();
+        renderResult(data);
+        statusEl.textContent = "วิเคราะห์เสร็จสิ้น";
+      } catch (err) {
+        statusEl.textContent = "ข้อผิดพลาด: " + err.message;
+      } finally {
+        predictBtn.disabled = false;
+      }
+    });
+
+    function renderResult(data) {
+      document.getElementById("placeholder").style.display = "none";
+      document.getElementById("resultPanel").style.display = "block";
+      document.getElementById("detailsCard").style.display = "block";
+
+      const pct = data.cancer_probability_pct;
+      const normalPct = data.normal_probability_pct;
+      const color = data.risk.color;
+
+      const circumference = 2 * Math.PI * 68;
+      const ring = document.getElementById("ringProgress");
+      ring.style.stroke = color;
+      ring.style.strokeDashoffset = circumference * (1 - pct / 100);
+
+      const pctEl = document.getElementById("cancerPct");
+      pctEl.textContent = `${pct.toFixed(1)}%`;
+      pctEl.style.color = color;
+
+      const badge = document.getElementById("riskBadge");
+      badge.textContent = data.risk.title;
+      badge.style.background = `${color}26`;
+      badge.style.color = color;
+      badge.style.border = `1px solid ${color}80`;
+
+      document.getElementById("areaPct").textContent = `${data.area_pct}%`;
+      document.getElementById("barCancerTxt").textContent = `${pct.toFixed(2)}%`;
+      document.getElementById("barNormalTxt").textContent = `${normalPct.toFixed(2)}%`;
+      document.getElementById("barCancer").style.width = `${pct}%`;
+      document.getElementById("barNormal").style.width = `${normalPct}%`;
+
+      const warnBox = document.getElementById("warningsBox");
+      if (data.warnings && data.warnings.length > 0) {
+        warnBox.style.display = "block";
+        warnBox.innerHTML = "<strong>ข้อสังเกตคุณภาพภาพ:</strong><br/>• " + data.warnings.join("<br/>• ");
+      } else {
+        warnBox.style.display = "none";
+      }
+
+      document.getElementById("compareImg").src = data.images.comparison;
+
+      const factorsEl = document.getElementById("factorsList");
+      factorsEl.innerHTML = "";
+      data.top_factors.forEach((f) => {
+        const isPos = f.contribution >= 0;
+        const div = document.createElement("div");
+        div.className = "factor-item";
+        div.innerHTML = `
+          <div>
+            <strong>${f.label}</strong><br/>
+            <span style="color:var(--muted); font-size:0.78rem;">ค่าที่วัดได้: ${f.value}</span>
+          </div>
+          <span class="factor-tag ${isPos ? "tag-pos" : "tag-neg"}">
+            ${isPos ? "เพิ่มความเสี่ยง +" : "ลดความเสี่ยง "}${f.contribution.toFixed(2)}
+          </span>
+        `;
+        factorsEl.appendChild(div);
+      });
+
+      const tbody = document.getElementById("allFeaturesBody");
+      tbody.innerHTML = "";
+      data.all_features.forEach((f) => {
+        const tr = document.createElement("tr");
+        const colorStyle = f.contribution >= 0 ? "color:#fca5a5" : "color:#86efac";
+        tr.innerHTML = `
+          <td><code>${f.name}</code></td>
+          <td>${f.label}</td>
+          <td>${f.value}</td>
+          <td style="${colorStyle}; font-weight:600;">${f.contribution >= 0 ? "+" : ""}${f.contribution.toFixed(4)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+  </script>
+</body>
+</html>
