@@ -238,6 +238,29 @@ def _detect_sticker_mask(bgr_image: np.ndarray) -> np.ndarray:
     return clean
 
 
+def _subtract_linear_plane(ch: np.ndarray, valid_mask: np.ndarray) -> np.ndarray:
+    """
+    Fit a 2D linear illumination plane (c0 + c1*x + c2*y) to `ch` over `valid_mask`
+    and return `ch - plane`. Removes left-to-right / top-to-bottom smartphone room
+    lighting gradients completely without eroding large central lesions.
+    """
+    h, w = ch.shape
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    xs_n = (xs / float(w)) - 0.5
+    ys_n = (ys / float(h)) - 0.5
+
+    # Subsample every 4th pixel for ultra-fast least-squares plane fit
+    sub = valid_mask[::4, ::4]
+    if int(np.count_nonzero(sub)) < 20:
+        return ch - float(np.median(ch))
+
+    A = np.column_stack([np.ones(int(sub.sum()), dtype=np.float32), xs_n[::4, ::4][sub], ys_n[::4, ::4][sub]])
+    y = ch[::4, ::4][sub]
+    coef, _, _, _ = np.linalg.lstsq(A, y, rcond=None)
+    plane = coef[0] + coef[1] * xs_n + coef[2] * ys_n
+    return ch - plane
+
+
 def _compute_lesion_contrast_map(
     gray_image: np.ndarray,
     bgr_image: Optional[np.ndarray],
@@ -245,9 +268,9 @@ def _compute_lesion_contrast_map(
 ) -> np.ndarray:
     """
     Build an 8-bit lesion contrast map.
-    When BGR is available, masks out colored clinical stickers and combines
-    CIELAB b* (tan/brown melanin contrast, immune to vignette darkening),
-    inverted L*, and inverted Blue channel.
+    When BGR is available, masks out colored clinical stickers, flattens 2D linear
+    lighting gradients (fixes shadowed smartphone photos), and combines CIELAB
+    (b*, a*, -L*) with inverted Blue channel and local darkness.
     """
     k = blur_ksize if blur_ksize % 2 == 1 else blur_ksize + 1
     if bgr_image is None:
@@ -268,26 +291,35 @@ def _compute_lesion_contrast_map(
     L_smooth = cv2.GaussianBlur(L, (k, k), 0)
     B_smooth = cv2.GaussianBlur(B, (k, k), 0)
 
-    # Estimate healthy skin baseline from non-sticker pixels
-    skin_a = float(np.percentile(a_smooth[valid], 25))
-    skin_b = float(np.percentile(b_smooth[valid], 25))
-    skin_L = float(np.percentile(L_smooth[valid], 75))
-    skin_B = float(np.percentile(B_smooth[valid], 75))
+    # Flatten 2D linear lighting gradients across the frame (eliminates half-shadowed skin)
+    # Fit plane using outer border ring (non-sticker, non-dark-vignette) when possible
+    h, w = L.shape
+    ring = np.zeros((h, w), dtype=bool)
+    ring[:24, :] = True
+    ring[-24:, :] = True
+    ring[:, :24] = True
+    ring[:, -24:] = True
+    plane_mask = valid & ring & (L > 35.0)
+    if int(np.count_nonzero(plane_mask)) < 80:
+        plane_mask = valid & (L > 35.0)
 
-    # Estimate local illumination background to suppress uneven smartphone lighting gradients
+    b_rel = _subtract_linear_plane(b_smooth, plane_mask)
+    a_rel = _subtract_linear_plane(a_smooth, plane_mask)
+    L_rel = -_subtract_linear_plane(L_smooth, plane_mask)
+    B_rel = -_subtract_linear_plane(B_smooth, plane_mask)
+
     bg_L = cv2.GaussianBlur(L, (51, 51), 0)
     local_dark = np.clip(bg_L - L_smooth, 0.0, None)
 
     score = (
-        1.5 * np.clip(b_smooth - skin_b, 0.0, None)
-        + 0.6 * np.clip(a_smooth - skin_a, 0.0, None)
-        + 0.5 * np.clip(skin_L - L_smooth, 0.0, None)
-        + 1.0 * local_dark
-        + 0.6 * np.clip(skin_B - B_smooth, 0.0, None)
+        1.5 * np.clip(b_rel, 0.0, None)
+        + 0.6 * np.clip(a_rel, 0.0, None)
+        + 0.6 * np.clip(L_rel, 0.0, None)
+        + 0.8 * local_dark
+        + 0.6 * np.clip(B_rel, 0.0, None)
     )
     score[sticker_mask > 0] = 0.0
-    # Use a minimum dynamic range of 60 so uniform skin lighting gradients are not
-    # stretched into false foreground when the lesion is very small.
+    # Use a minimum dynamic range of 60 so uniform skin lighting noise is not stretched
     scale = max(float(np.max(score)), 60.0)
     return np.clip((score / scale) * 255.0, 0, 255).astype(np.uint8)
 
